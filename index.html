@@ -53,12 +53,14 @@ const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const fmt=s=>new Date(s+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'});
 const mese=k=>new Date(k+'-15T12:00').toLocaleDateString('it-IT',{month:'long',year:'numeric'});
 const CATS=['Spesa alimentare','Bar e ristoranti','Trasporti','Casa e bollette','Salute','Shopping','Svago','Sport','Altro'];
-let edit=null,db={salaries:{},expenses:[],seen:''},sim=null,tab='Mese',askDel=null,msg='';
+let edit=null,db={salaries:{},tred:{},expenses:[],seen:''},sim=null,tab='Mese',askDel=null,msg='';
 const openY={};
-function years(ks){const ys=[...new Set(ks.map(k=>k.slice(0,4)))].sort().reverse();
- return ys.map((y,i)=>`<details data-y="${y}" ${openY[y]??i===0?'open':''}><summary>${y}</summary>${ks.filter(k=>k.startsWith(y)).sort().reverse().map(k=>`<div class="row"><span>${mese(k)}</span><b>${eur(db.salaries[k])}</b><button data-a="delm" data-k="${k}">${askDel===k?'Conferma':'Elimina'}</button></div>`).join('')}</details>`).join('')}
+const items=()=>[...Object.keys(db.salaries).map(k=>({s:shift(k,-1),k,v:db.salaries[k]})),...Object.keys(db.tred).map(y=>({s:y+'-13',k:'t'+y,v:db.tred[y]}))].sort((a,b)=>a.s.localeCompare(b.s));
+const is13=i=>i.s.endsWith('-13');
+function years(it){const ys=[...new Set(it.map(i=>i.s.slice(0,4)))].reverse();
+ return ys.map((y,n)=>`<details data-y="${y}" ${openY[y]??n===0?'open':''}><summary>${y}</summary>${it.filter(i=>i.s.startsWith(y)).reverse().map(i=>`<div class="row"><span>${is13(i)?'Tredicesima':mese(i.s)}</span><b>${eur(i.v)}</b><button data-a="delm" data-k="${i.k}">${askDel===i.k?'Conferma':'Elimina'}</button></div>`).join('')}</details>`).join('')}
 document.addEventListener('toggle',e=>{const y=e.target.dataset.y;if(y)openY[y]=e.target.open},true);
-function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.salaries)db=x}catch(e){}}
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.salaries)db={tred:{},...x}}catch(e){}}
 function save(){if(sim)return;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){msg='Salvataggio non riuscito: fai una copia dalla scheda Copia.'}}
 function pasquetta(y){const a=y%19,b=y/100|0,c=y%100,h=(19*a+b-(b/4|0)-((b-((b+8)/25|0)+1)/3|0)+15)%30,l=(32+2*(b%4)+2*(c/4|0)-h-c%4)%7,m=(a+11*h+22*l)/451|0,n=h+l-7*m+114,d=new Date(y,(n/31|0)-1,n%31+2);return iso(d)}
 function payday(k){const[y,m]=k.split('-').map(Number),d=new Date(y,m-1,15),w=d.getDay(),fest=m===8;
@@ -74,19 +76,19 @@ function stats(k){const s=db.salaries[k]||0,third=Math.round(s/3),avail=s-third,
  return{s,third,avail,list,spent,left:avail-spent,over:Math.max(0,spent-avail),a,b}}
 function parse(v){v=v.replace(/[€\s]/g,'');if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(v))v=v.replace(/\./g,'');const n=Math.round(Number(v)*100);return n>0?n:0}
 const row=(a,b,c='')=>`<div class="row ${c}"><span>${a}</span><b>${b}</b></div>`;
-function report(k){const t=stats(k);return`<section><h2>Resoconto di ${mese(k)}</h2>
+function report(k){const t=stats(k);return`<section><h2>Resoconto: stipendio di ${mese(shift(k,-1))}</h2>
 ${row('Guadagnato',eur(t.s))}${row('Speso',eur(t.spent))}${row('Risparmio fisso (1/3)',eur(t.third))}
 ${t.over?row('Hai sforato di',eur(t.over),'over')+row('Risparmio reale (1/3 meno sforamento)',eur(t.third-t.over)):row('Risparmio in più',eur(t.left))+row('Risparmio totale',eur(t.third+t.left))}
 <p></p><button class="main" data-a="seen" data-k="${k}">Continua</button></section>`}
 function month(){const k=current(),t=stats(k);
  if(!t.s){const prev=Object.keys(db.salaries).filter(x=>x<k).sort().pop();
   if(prev&&db.seen!==k)return report(prev);
-  return`<section><h2>È arrivato lo stipendio?</h2><p class="mute">Giorno di paga: ${fmt(t.a)}</p><label>Cifra ricevuta in euro<input id="sal" inputmode="decimal" placeholder="1.500,00"></label><button class="main" data-a="sal">Salva lo stipendio</button></section>`}
+  return`<section><h2>È arrivato lo stipendio di ${mese(shift(k,-1))}?</h2><p class="mute">Giorno di paga: ${fmt(t.a)}</p><label>Cifra ricevuta in euro<input id="sal" inputmode="decimal" placeholder="1.500,00"></label><button class="main" data-a="sal">Salva lo stipendio</button></section>`}
  const pct=Math.min(100,t.spent/t.avail*100),def=today()<t.b?today():t.a;
  return`<section><div class="mute">${t.over?'Hai sforato di':'Ti restano da spendere'}</div><div class="big ${t.over?'over':''}">${eur(t.over||t.left)}</div>
 <div class="bar"><div style="width:${pct}%;background:var(--${t.over?'over':'spend'})"></div></div>
 <div class="mute">Spesi ${eur(t.spent)} su ${eur(t.avail)}. Prossimo stipendio: ${fmt(t.b)}.</div></section>
-<section><h2>Stipendio ${eur(t.s)}</h2><div class="bar"><div style="width:33.33%;background:var(--save)"></div><div style="width:66.67%;background:var(--spend)"></div></div>
+<section><h2>Stipendio di ${mese(shift(k,-1))}: ${eur(t.s)}</h2><div class="bar"><div style="width:33.33%;background:var(--save)"></div><div style="width:66.67%;background:var(--spend)"></div></div>
 ${row('<span style="color:var(--save)">●</span> Risparmi 1/3',eur(t.third))}${row('<span style="color:var(--spend)">●</span> Spendibili 2/3',eur(t.avail))}${t.over?row('Risparmio reale',eur(t.third-t.over),'over'):''}</section>
 ${form(t,def)}
 <section><h2>Spese del periodo</h2>${t.list.map(e=>`<div class="row"><span>${esc(e.cat||'Senza categoria')}${e.w?' - '+esc(e.w):''}<br><span class="mute">${fmt(e.d)}</span></span><b>${eur(e.c)}</b><span class="acts"><button data-a="edit" data-k="${e.id}">Modifica</button><button data-a="del" data-k="${e.id}">${askDel===e.id?'Conferma':'Elimina'}</button></span></div>`).join('')||'<p class="mute">Nessuna spesa. Aggiungi la prima qui sopra.</p>'}</section>`}
@@ -94,12 +96,13 @@ function form(t,def){const e=t.list.find(x=>x.id===edit);
  return`<section id="spesa"><h2>${e?'Modifica la spesa':'Aggiungi una spesa'}</h2><label>Cifra in euro<input id="imp" inputmode="decimal" value="${e?(e.c/100).toFixed(2).replace('.',','):''}"></label>
 <fieldset class="cats"><legend>Categoria</legend>${CATS.map(c=>`<label><input type="radio" name="cat" value="${c}" ${e&&e.cat===c?'checked':''}><span>${c}</span></label>`).join('')}</fieldset>
 <label>Nome del posto (facoltativo)<input id="dove" maxlength="60" placeholder="Bar Roma" value="${e?esc(e.w):''}"></label><label>Quando<input id="data" type="date" value="${e?e.d:def}" min="${t.a}" max="${def}"></label><button class="main" data-a="add">${e?'Salva le modifiche':'+ Aggiungi'}</button>${e?'<button class="sec" data-a="cancel">Annulla</button>':''}</section>`}
-function chart(ks){const v=ks.map(k=>db.salaries[k]),raw=Math.max(...v)/4,p=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].map(f=>f*p).find(s=>s>=raw),top=step*4,y=c=>160-c/top*145,x=i=>i*46+23,W=Math.max(ks.length*46,230),t=[0,1,2,3,4].map(i=>i*step);
- return`<div style="display:flex"><svg style="width:64px;height:200px;flex:none" fill="var(--mute)" font-size="11">${t.map(c=>`<text x="60" y="${y(c)+4}" text-anchor="end">${(c/100).toLocaleString('it-IT')} €</text>`).join('')}</svg><div class="sc" style="overflow-x:auto;flex:1"><svg style="width:${W}px;height:200px" role="img" aria-label="Stipendio per mese" font-size="11">${t.map(c=>`<line x1="0" x2="${W}" y1="${y(c)}" y2="${y(c)}" stroke="var(--line)"/>`).join('')}<polyline fill="none" stroke="var(--save)" stroke-width="2.5" points="${v.map((c,i)=>x(i)+','+y(c)).join(' ')}"/>${ks.map((k,i)=>`<circle cx="${x(i)}" cy="${y(v[i])}" r="4.5" fill="var(--save)"/><g fill="var(--mute)" text-anchor="middle"><text x="${x(i)}" y="178">${new Date(k+'-15T12:00').toLocaleDateString('it-IT',{month:'short'})}</text><text x="${x(i)}" y="193">${k.slice(0,4)}</text></g>`).join('')}</svg></div></div>`}
-function history(){const ks=Object.keys(db.salaries).sort();
- return`<section><h2>Andamento dello stipendio</h2>${ks.length?chart(ks):'<p class="mute">Ancora nessuno stipendio inserito.</p>'}
-${years(ks)}</section>
-<section><h2>Inserisci o correggi un mese</h2><label>Mese<input id="pm" type="month" min="2017-01" max="${current()}" placeholder="2017-01"></label><label>Stipendio in euro<input id="ps" inputmode="decimal"></label><button class="main" data-a="past">Salva il mese</button></section>`}
+function chart(it){const v=it.map(i=>i.v),raw=Math.max(...v)/4,p=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].map(f=>f*p).find(s=>s>=raw),top=step*4,y=c=>160-c/top*145,x=i=>i*46+23,W=Math.max(it.length*46,230),t=[0,1,2,3,4].map(i=>i*step);
+ return`<div style="display:flex"><svg style="width:64px;height:200px;flex:none" fill="var(--mute)" font-size="11">${t.map(c=>`<text x="60" y="${y(c)+4}" text-anchor="end">${(c/100).toLocaleString('it-IT')} €</text>`).join('')}</svg><div class="sc" style="overflow-x:auto;flex:1"><svg style="width:${W}px;height:200px" role="img" aria-label="Stipendio per mese" font-size="11">${t.map(c=>`<line x1="0" x2="${W}" y1="${y(c)}" y2="${y(c)}" stroke="var(--line)"/>`).join('')}<polyline fill="none" stroke="var(--save)" stroke-width="2.5" points="${v.map((c,i)=>x(i)+','+y(c)).join(' ')}"/>${it.map((m,i)=>`<circle cx="${x(i)}" cy="${y(v[i])}" r="4.5" fill="var(--save)"/><g fill="var(--mute)" text-anchor="middle"><text x="${x(i)}" y="178">${is13(m)?'13ª':new Date(m.s+'-15T12:00').toLocaleDateString('it-IT',{month:'short'})}</text><text x="${x(i)}" y="193">${m.s.slice(0,4)}</text></g>`).join('')}</svg></div></div>`}
+function history(){const it=items(),anno=+today().slice(0,4);
+ return`<section><h2>Andamento dello stipendio</h2>${it.length?chart(it):'<p class="mute">Ancora nessuno stipendio inserito.</p>'}
+${years(it)}</section>
+<section><h2>Inserisci o correggi un mese</h2><label>Mese di competenza<input id="pm" type="month" min="2017-01" max="${shift(current(),-1)}" placeholder="2017-01"></label><label>Stipendio in euro<input id="ps" inputmode="decimal"></label><button class="main" data-a="past">Salva il mese</button></section>
+<section><h2>Tredicesima</h2><label>Anno<input id="ty" type="number" inputmode="numeric" min="2017" max="${anno}" value="${anno}"></label><label>Cifra in euro<input id="tc" inputmode="decimal"></label><button class="main" data-a="tred">Salva la tredicesima</button></section>`}
 function backup(){return`<section><h2>Copia di sicurezza</h2><p class="mute">Salva un file con i tuoi dati e conservalo, per esempio nei File del telefono o nel tuo cloud.</p><button class="main" data-a="export">Salva una copia</button>
 <p class="mute">Per recuperare i dati scegli il file salvato. Il ripristino sostituisce tutto quello che c'è ora.</p><input id="file" type="file" accept=".txt,.json,text/plain,application/json"><button class="main" data-a="restore">Ripristina</button>
 <details><summary>Ripristina da un testo copiato</summary><textarea id="bk" rows="5"></textarea><button class="main" data-a="restoretext">Ripristina dal testo</button></details></section>
@@ -107,13 +110,14 @@ function backup(){return`<section><h2>Copia di sicurezza</h2><p class="mute">Sal
 async function esporta(){const name='tracker-spese-copia-'+iso(new Date())+'.txt',f=new File([JSON.stringify(db)],name,{type:'text/plain'});
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
  const u=URL.createObjectURL(f),l=document.createElement('a');l.href=u;l.download=name;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
-function ripristina(txt){try{const x=JSON.parse(txt);if(!Object.entries(x.salaries).every(([m,c])=>/^\d{4}-\d\d$/.test(m)&&Number.isInteger(c))||!x.expenses.every(e=>Number.isInteger(e.c)&&/^\d{4}-\d\d-\d\d$/.test(e.d)&&/^\d+$/.test(e.id)&&typeof e.w==='string'&&(!e.cat||CATS.includes(e.cat))))throw 0;db=x;edit=null;tab='Mese'}catch(e){msg='Copia non valida: controlla di aver scelto quella completa.'}}
+function ripristina(txt){try{const x=JSON.parse(txt);if(!Object.entries(x.salaries).every(([m,c])=>/^\d{4}-\d\d$/.test(m)&&Number.isInteger(c))||!x.expenses.every(e=>Number.isInteger(e.c)&&/^\d{4}-\d\d-\d\d$/.test(e.d)&&/^\d+$/.test(e.id)&&typeof e.w==='string'&&(!e.cat||CATS.includes(e.cat))))if(!Object.entries(x.tred||{}).every(([y,c])=>/^\d{4}$/.test(y)&&Number.isInteger(c)))throw 0;db={tred:{},...x};edit=null;tab='Mese'}catch(e){msg='Copia non valida: controlla di aver scelto quella completa.'}}
 function render(){$('#nav').innerHTML=['Mese','Storico','Copia'].map(n=>`<button data-a="tab" data-k="${n}" ${n===tab?'aria-current="page"':''}>${n}</button>`).join('');
  $('#app').innerHTML=(sim?`<section><b>Prova: ${fmt(sim)}</b> <button data-a="stop">Esci dalla prova</button></section>`:'')+(msg?`<p class="over" role="alert">${esc(msg)}</p>`:'')+(tab==='Mese'?month():tab==='Storico'?history():backup());
  const sc=$('.sc');if(sc)sc.scrollLeft=sc.scrollWidth}
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;const{a,k}=b.dataset,val=i=>$('#'+i).value;msg='';
  if(a!=='del'&&a!=='delm')askDel=null;
- if(a==='delm'){if(askDel===k){delete db.salaries[k];askDel=null}else askDel=k}
+ if(a==='delm'){if(askDel===k){if(k[0]==='t')delete db.tred[k.slice(1)];else delete db.salaries[k];askDel=null}else askDel=k}
+ if(a==='tred'){const y=val('ty'),c=parse(val('tc'));if(/^\d{4}$/.test(y)&&y>='2017'&&y<=today().slice(0,4)&&c)db.tred[y]=c;else msg='Scegli un anno dal 2017 a oggi e una cifra valida.'}
  if(a==='export'){esporta();return}
  if(a==='tab'){tab=k;edit=null}
  if(a==='edit')edit=k;
@@ -124,11 +128,11 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(
   if(!c||!r||!d||d<t.a||d>=t.b){msg='Controlla cifra, categoria e data.';alertTop();return}
   const e=db.expenses.find(x=>x.id===edit);if(e)Object.assign(e,{c,w,d,cat:r.value});else db.expenses.push({id:String(Date.now()),c,w,d,cat:r.value});edit=null}
  if(a==='del'){if(askDel===k){db.expenses=db.expenses.filter(e=>e.id!==k);askDel=null;if(edit===k)edit=null}else askDel=k}
- if(a==='past'){const m=val('pm'),c=parse(val('ps'));if(/^\d{4}-(0[1-9]|1[0-2])$/.test(m)&&m>='2017-01'&&m<=current()&&c)db.salaries[m]=c;else msg='Scegli un mese dal 2017 a oggi e una cifra valida.'}
+ if(a==='past'){const m=val('pm'),c=parse(val('ps'));if(/^\d{4}-(0[1-9]|1[0-2])$/.test(m)&&m>='2017-01'&&m<current()&&c)db.salaries[shift(m,1)]=c;else msg='Scegli un mese dal 2017 a oggi e una cifra valida.'}
  if(a==='restore'){const f=$('#file').files[0];if(f){f.text().then(x=>{ripristina(x);save();render()});return}msg='Prima scegli il file della copia.'}
  if(a==='restoretext')ripristina(val('bk'));
  if(a==='sim'&&val('sim')){sim=val('sim');tab='Mese'}
- if(a==='stop'){sim=null;db={salaries:{},expenses:[],seen:''};load()}
+ if(a==='stop'){sim=null;db={salaries:{},tred:{},expenses:[],seen:''};load()}
  save();render();if(a==='edit')$('#spesa').scrollIntoView()});
 function alertTop(){let p=$('#err');if(!p){p=document.createElement('p');p.id='err';p.className='over';p.setAttribute('role','alert');$('[data-a=add]').before(p)}p.textContent=msg}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!document.activeElement.matches('input,textarea'))render()});
